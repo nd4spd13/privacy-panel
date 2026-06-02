@@ -148,11 +148,11 @@ function neutralLabelHTML(data: PrivacyPanel, width: number): string {
 
   <div style="padding:${f(4)}px ${f(8)}px">
     <div style="font-size:${f(11)}px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#6b7280;margin-bottom:${f(4)}px">Data Sharing &amp; Use</div>
-    ${practiceRow("Sold to third parties", dataSharing.soldToThirdParties.value, true, f)}
-    ${practiceRow("Shared for advertising", dataSharing.sharedForAdvertising.value, false, f)}
-    ${practiceRow("Cross-site tracking", dataSharing.crossSiteTracking.value, false, f)}
-    ${practiceRow("Used for profiling / AI decisions", dataSharing.usedForProfiling.value, false, f)}
-    ${practiceRow("Used to train AI models", dataSharing.usedToTrainAI.value, false, f)}
+    ${practiceRow("Sold to third parties", dataSharing.soldToThirdParties.value, true, f, dataSharing.soldToThirdParties.quoteType)}
+    ${practiceRow("Shared for advertising", dataSharing.sharedForAdvertising.value, false, f, dataSharing.sharedForAdvertising.quoteType)}
+    ${practiceRow("Cross-site tracking", dataSharing.crossSiteTracking.value, false, f, dataSharing.crossSiteTracking.quoteType)}
+    ${practiceRow("Used for profiling / AI decisions", dataSharing.usedForProfiling.value, false, f, dataSharing.usedForProfiling.quoteType)}
+    ${practiceRow("Used to train AI models", dataSharing.usedToTrainAI.value, false, f, dataSharing.usedToTrainAI.quoteType)}
     ${thirdPartyRecipients.categoryCount !== null
       ? `<div style="font-size:${f(11)}px;color:#6b7280;padding-top:${f(4)}px">Third parties: <span style="font-weight:700;color:${(thirdPartyRecipients.categoryCount ?? 0) > 10 ? "#b91c1c" : "#000"}">${thirdPartyRecipients.categoryCount}</span></div>`
       : ""}
@@ -209,15 +209,19 @@ function esc(str: string): string {
 
 type F = (n: number) => number;
 
-function practiceRow(label: string, value: boolean | null, critical = false, f: F): string {
-  const badge = value === true
+function practiceRow(label: string, value: boolean | null, critical = false, f: F, quoteType?: string): string {
+  // CRS-195 verbatim-gate (mirrors PracticeRow in PrivacyPanelLabel.tsx): an inferred /
+  // silence-derived `true` is demoted to "?" so the embed never asserts an unsupported
+  // affirmative claim. Legacy v2.0 rows carry no quoteType → ungated.
+  const shown = value === true && (quoteType === "inferred" || quoteType === "silence") ? null : value;
+  const badge = shown === true
     ? `<span style="display:inline-block;background:${critical ? "#b91c1c" : "#000"};color:#fff;font-size:${f(9)}px;font-weight:800;padding:${f(2)}px ${f(6)}px;border-radius:${f(3)}px;min-width:${f(32)}px;text-align:center">YES</span>`
-    : value === null
+    : shown === null
     ? `<span style="display:inline-block;color:#6b7280;font-size:${f(9)}px;font-weight:600;padding:${f(2)}px ${f(6)}px;border:0.5px solid #6b7280;border-radius:${f(3)}px;min-width:${f(32)}px;text-align:center">?</span>`
     : `<span style="display:inline-block;color:#6b7280;font-size:${f(9)}px;font-weight:600;padding:${f(2)}px ${f(6)}px;border:0.5px solid #6b7280;border-radius:${f(3)}px;min-width:${f(32)}px;text-align:center">no</span>`;
   return `<div style="display:flex;align-items:center;gap:${f(8)}px;padding:${f(3)}px 0">
     ${badge}
-    <span style="font-size:${f(12)}px;font-weight:${value === true ? 600 : 400};color:${value === true && critical ? "#b91c1c" : "#000"}">${esc(label)}</span>
+    <span style="font-size:${f(12)}px;font-weight:${shown === true ? 600 : 400};color:${shown === true && critical ? "#b91c1c" : "#000"}">${esc(label)}</span>
   </div>`;
 }
 

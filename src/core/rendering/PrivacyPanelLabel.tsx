@@ -108,19 +108,27 @@ function PracticeValueBadge({ value, critical = false, f }: { value: boolean | n
 function PracticeRow({
   label,
   value,
+  quoteType,
   critical = false,
   f,
 }: {
   label: string;
   value: boolean | null;
+  quoteType?: string;
   critical?: boolean;
   f: Scale;
 }) {
-  const labelColor = value === true && critical ? COLOR.red : value === null ? COLOR.amber : COLOR.black;
+  // CRS-195 verbatim-gate: only assert an affirmative "YES" when the policy states the
+  // practice verbatim. A `true` the model only *inferred* (or derived from silence) is
+  // demoted to "?" (not clearly stated) so we never publish an unsupported affirmative
+  // claim — the inferred reasoning still shows in the source-evidence panel. Legacy v2.0
+  // rows carry no quoteType → ungated (rendered exactly as before).
+  const shown = value === true && (quoteType === "inferred" || quoteType === "silence") ? null : value;
+  const labelColor = shown === true && critical ? COLOR.red : shown === null ? COLOR.amber : COLOR.black;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: f(8), paddingTop: f(3), paddingBottom: f(3) }}>
-      <PracticeValueBadge value={value} critical={critical} f={f} />
-      <span style={{ fontSize: f(12), fontFamily: "Arial, Helvetica, sans-serif", fontWeight: value ? 600 : 400, color: labelColor }}>
+      <PracticeValueBadge value={shown} critical={critical} f={f} />
+      <span style={{ fontSize: f(12), fontFamily: "Arial, Helvetica, sans-serif", fontWeight: shown ? 600 : 400, color: labelColor }}>
         {label}
       </span>
     </div>
@@ -367,7 +375,7 @@ export function PrivacyPanelLabel({ data, diffFields, width = 380 }: PrivacyPane
       <Section f={f}>
         <SectionLabel f={f}>Data Sharing &amp; Use</SectionLabel>
         <div style={highlightStyle("soldToThirdParties")}>
-          <PracticeRow label="Sold to third parties" value={dataSharing.soldToThirdParties.value} critical f={f} />
+          <PracticeRow label="Sold to third parties" value={dataSharing.soldToThirdParties.value} quoteType={dataSharing.soldToThirdParties.quoteType} critical f={f} />
           {/* Third-party recipient categories — subordinate detail under "Sold" */}
           {(thirdPartyRecipients.categoryCount !== null || thirdPartyRecipients.categories.length > 0) && (
             <div style={{ fontSize: f(10), color: COLOR.gray, paddingLeft: f(46), paddingBottom: f(2), lineHeight: 1.4, marginTop: f(-2) }}>
@@ -386,19 +394,19 @@ export function PrivacyPanelLabel({ data, diffFields, width = 380 }: PrivacyPane
           )}
         </div>
         <div style={highlightStyle("sharedForAdvertising")}>
-          <PracticeRow label="Shared for advertising" value={dataSharing.sharedForAdvertising.value} f={f} />
+          <PracticeRow label="Shared for advertising" value={dataSharing.sharedForAdvertising.value} quoteType={dataSharing.sharedForAdvertising.quoteType} f={f} />
         </div>
         <div style={highlightStyle("crossSiteTracking")}>
-          <PracticeRow label="Cross-site tracking" value={dataSharing.crossSiteTracking.value} f={f} />
+          <PracticeRow label="Cross-site tracking" value={dataSharing.crossSiteTracking.value} quoteType={dataSharing.crossSiteTracking.quoteType} f={f} />
         </div>
         <div style={highlightStyle("usedForProfiling")}>
-          <PracticeRow label="Used for profiling / AI decisions" value={dataSharing.usedForProfiling.value} f={f} />
+          <PracticeRow label="Used for profiling / AI decisions" value={dataSharing.usedForProfiling.value} quoteType={dataSharing.usedForProfiling.quoteType} f={f} />
         </div>
         <div style={highlightStyle("usedToTrainAI")}>
-          <PracticeRow label="Used to train AI models" value={dataSharing.usedToTrainAI.value} f={f} />
+          <PracticeRow label="Used to train AI models" value={dataSharing.usedToTrainAI.value} quoteType={dataSharing.usedToTrainAI.quoteType} f={f} />
         </div>
         <div style={highlightStyle("disclosedToLawEnforcement")}>
-          <PracticeRow label="Disclosed to law enforcement" value={dataSharing.disclosedToLawEnforcement.value} f={f} />
+          <PracticeRow label="Disclosed to law enforcement" value={dataSharing.disclosedToLawEnforcement.value} quoteType={dataSharing.disclosedToLawEnforcement.quoteType} f={f} />
         </div>
       </Section>
 
