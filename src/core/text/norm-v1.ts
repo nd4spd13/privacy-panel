@@ -10,6 +10,9 @@
  * text. Treat the rules below as frozen: if they ever need to change, bump to a new
  * `norm-v2` module and re-derive — never silently alter norm-v1, or every stored
  * hash and offset breaks.
+ *
+ * SYNCED FILE: kept byte-identical with privacy-panel/src/core/text/norm-v1.ts
+ * (like privacy-panel.schema.ts). Change both repos together.
  */
 import { createHash } from "crypto";
 
