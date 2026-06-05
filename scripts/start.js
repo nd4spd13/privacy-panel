@@ -31,14 +31,33 @@ try {
 try {
   const db = new Database(dbPath);
 
-  // Apply schema first (idempotent — uses CREATE TABLE IF NOT EXISTS)
+  // Apply schema first (idempotent — uses CREATE TABLE IF NOT EXISTS).
+  // Note: schema.sql sets PRAGMA foreign_keys = ON.
   const schemaPath = join(__dirname, "../src/db/schema.sql");
   db.exec(readFileSync(schemaPath, "utf8"));
 
   const before = db.prepare("SELECT COUNT(*) as n FROM companies").get().n;
   const seedPath = join(__dirname, "seed.sql");
   if (existsSync(seedPath)) {
+    // The seed is a self-consistent published snapshot (verified to load with FK
+    // enforcement on against a fresh DB). The persistent Railway volume, however,
+    // drifts from the seed's explicit primary-key ids across deploys — so applying
+    // the seed's INSERT OR IGNORE / ON CONFLICT rows against divergent volume rows
+    // can raise a spurious "FOREIGN KEY constraint failed" that aborts the whole
+    // seed load. Bulk-load the snapshot with FK enforcement off, then re-enable and
+    // report any genuine residual violations (non-fatal, for visibility).
+    db.pragma("foreign_keys = OFF");
     db.exec(readFileSync(seedPath, "utf8"));
+    db.pragma("foreign_keys = ON");
+
+    const violations = db.pragma("foreign_key_check");
+    if (violations.length > 0) {
+      console.warn(
+        `[start] ${violations.length} residual FK violation(s) after seed (non-fatal):`,
+        JSON.stringify(violations.slice(0, 5))
+      );
+    }
+
     const after = db.prepare("SELECT COUNT(*) as n FROM companies").get().n;
     const added = after - before;
     if (added > 0) {
