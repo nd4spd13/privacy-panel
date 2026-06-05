@@ -56,7 +56,13 @@ export type QuoteStatus =
   | "silence"
   | "boilerplate"
   | "flagged"
-  | "unverifiable";
+  | "unverifiable"
+  // CRS-215: the model self-classified this quote as reasoning, not an excerpt.
+  // We trust the declaration (verbatim claims are still verified — see classify()).
+  | "inferred";
+
+/** Model-declared quote classification (schema v2.1+; absent on legacy v2.0). */
+export type QuoteType = "verbatim" | "inferred" | "silence";
 
 export interface QuoteFinding {
   /** Dotted JSON path, e.g. "dataSharing.soldToThirdParties.sourceQuote". */
@@ -75,6 +81,8 @@ interface RawQuote {
   path: string;
   quote: string;
   value: boolean | string | null;
+  /** Model-declared classification, if present on the parent BooleanPractice/DataItem. */
+  quoteType?: QuoteType;
 }
 
 /**
@@ -94,10 +102,16 @@ export function collectQuotes(node: unknown, path: string[] = []): RawQuote[] {
   const obj = node as Record<string, unknown>;
   if (typeof obj.sourceQuote === "string") {
     const v = obj.value;
+    // CRS-215: capture the sibling quoteType so classify() can honor the model's
+    // self-classification (verbatim → still verified; inferred/silence → trusted).
+    const qt = obj.quoteType;
+    const quoteType: QuoteType | undefined =
+      qt === "verbatim" || qt === "inferred" || qt === "silence" ? qt : undefined;
     out.push({
       path: [...path, "sourceQuote"].join("."),
       quote: obj.sourceQuote,
       value: typeof v === "boolean" || typeof v === "string" ? v : null,
+      quoteType,
     });
   }
   for (const [key, val] of Object.entries(obj)) {
@@ -115,15 +129,25 @@ function pct(n: number): number {
 
 function classify(
   quote: string,
-  normalizedPolicy: string | null
+  normalizedPolicy: string | null,
+  quoteType?: QuoteType
 ): { status: QuoteStatus; reason?: string; coverage?: number } {
   const trimmed = quote.trim();
 
   if (trimmed === POLICY_SILENT_BOILERPLATE) return { status: "boilerplate" };
 
+  // Hallucination patterns are defense-in-depth: even on a quoteType:"silence"
+  // self-declaration, a known bad placeholder ("requires re-extraction", etc.)
+  // still flags. The model can't escape the check by mis-classifying its quote.
   for (const re of HALLUCINATION_PATTERNS) {
     if (re.test(quote)) return { status: "flagged", reason: `hallucination marker: /${re.source}/` };
   }
+
+  // CRS-215: trust the model's quoteType for non-verbatim self-classifications.
+  // The display layer (CRS-195) demotes affirmative claims with quoteType≠verbatim
+  // to "?" on the panel, so a mis-classified affirmative never publishes.
+  if (quoteType === "silence") return { status: "silence", reason: "model-declared silence — not verified" };
+  if (quoteType === "inferred") return { status: "inferred", reason: "model-declared inferred — not verified" };
 
   if (trimmed === "") return { status: "silence", reason: "empty quote" };
 
@@ -158,8 +182,8 @@ export interface FactsAuditResult {
 /** Audit every sourceQuote in a facts object against its policy text. */
 export function auditFacts(facts: unknown, policyText: string | null): FactsAuditResult {
   const normalizedPolicy = policyText === null ? null : normalize(policyText);
-  const findings: QuoteFinding[] = collectQuotes(facts).map(({ path, quote, value }) => {
-    const { status, reason, coverage: cov } = classify(quote, normalizedPolicy);
+  const findings: QuoteFinding[] = collectQuotes(facts).map(({ path, quote, value, quoteType }) => {
+    const { status, reason, coverage: cov } = classify(quote, normalizedPolicy, quoteType);
     return { path, quote, value, status, reason, coverage: cov };
   });
 
@@ -169,6 +193,7 @@ export function auditFacts(facts: unknown, policyText: string | null): FactsAudi
     boilerplate: 0,
     flagged: 0,
     unverifiable: 0,
+    inferred: 0,
   };
   for (const f of findings) counts[f.status]++;
 
@@ -196,7 +221,13 @@ export function normalizeSilenceQuotes(
     for (const [k, v] of Object.entries(obj)) next[k] = walk(v);
 
     if (typeof obj.sourceQuote === "string") {
-      const { status } = classify(obj.sourceQuote, normalizedPolicy);
+      // CRS-215: pass quoteType so the model's self-classification is honored
+      // here too — a quoteType:"silence" quote collapses to the boilerplate even
+      // if its prose doesn't match the SILENCE_PATTERNS regex.
+      const qt = obj.quoteType;
+      const quoteType: QuoteType | undefined =
+        qt === "verbatim" || qt === "inferred" || qt === "silence" ? qt : undefined;
+      const { status } = classify(obj.sourceQuote, normalizedPolicy, quoteType);
       if (status === "silence") {
         next.sourceQuote = POLICY_SILENT_BOILERPLATE;
         replaced++;
