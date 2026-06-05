@@ -85,6 +85,7 @@ const totals: Record<QuoteStatus, number> = {
   boilerplate: 0,
   flagged: 0,
   unverifiable: 0,
+  inferred: 0,
 };
 let totalReplaced = 0;
 const parseErrors: { slug: string; error: string }[] = [];
@@ -154,6 +155,7 @@ for (const r of flaggedCompanies) {
 
 console.log("── Summary ─────────────────────────────");
 console.log(`  verbatim:     ${totals.verbatim}`);
+console.log(`  inferred:     ${totals.inferred}`);
 console.log(`  silence:      ${totals.silence}`);
 console.log(`  boilerplate:  ${totals.boilerplate}`);
 console.log(`  flagged:      ${totals.flagged}`);
